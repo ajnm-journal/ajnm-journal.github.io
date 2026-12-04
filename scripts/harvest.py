@@ -32,6 +32,13 @@ for issue in ISSUES:
         def get(k): return metas.get(k,[''])[0].strip()
         if not get('citation_title'): raise ValueError('Missing metadata: '+aid)
         a={'id':aid,'title':get('citation_title'),'authors':metas.get('citation_author',[]),'journal':get('citation_journal_title'),'date':get('citation_date') or get('citation_publication_date'),'volume':get('citation_volume'),'issue':get('citation_issue'),'firstpage':get('citation_firstpage'),'lastpage':get('citation_lastpage'),'doi':get('citation_doi'),'pdf':get('citation_pdf_url'),'abstract':get('citation_abstract'),'keywords':[k.strip() for k in get('keywords').split(',') if k.strip()],'source':BASE+'article_'+aid+'.html','source_issue':BASE+issue,'issn':get('citation_issn'),'publisher':get('citation_publisher'),'retrieved':'2026-11-22','source_sha256':hashlib.sha256((raw/('article_'+aid+'.html')).read_bytes()).hexdigest()}
+        # Normalize the confirmed AJNM ISSN and retain publisher PDF provenance.
+        if a['journal'] == 'Advanced Journal of Nanochemistry and Medicine' and a['issn'] == '3150-4248':
+            a['issn'] = '3115-7785'
+        a['publisher_pdf'] = a['pdf']
+        pdf_name = a['doi'].replace('/', '_') + '.pdf'
+        if (ROOT / 'docs' / 'articles' / pdf_name).is_file():
+            a['pdf'] = 'https://ajnm-journal.github.io/articles/' + pdf_name
         records[aid]=a
         group.append(aid)
     issues.append({'source':BASE+issue,'articles':group})

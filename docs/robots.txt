@@ -1,0 +1,3 @@
+User-agent: *
+Allow: /
+Sitemap: https://ajnm-journal.github.io/sitemap.xml

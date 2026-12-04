@@ -17,6 +17,7 @@ class Parser(HTMLParser):
             if key in d: self.links.append(d[key])
 errors=[]
 for p in OUT.rglob('*.html'):
+    if p.name.startswith('google') and p.parent==OUT: continue
     parser=Parser();parser.feed(p.read_text(encoding='utf-8'))
     if parser.h1!=1: errors.append(f'{p}: expected one h1')
     for url in parser.links:
@@ -27,8 +28,12 @@ for p in OUT.rglob('*.html'):
 for a in records:
     parser=Parser();parser.feed((OUT/'articles'/f'{a["id"]}.html').read_text(encoding='utf-8'))
     pairs=[(m.get('name'),m.get('content')) for m in parser.meta]
-    for key,value in [('citation_title',a['title']),('citation_doi',a['doi']),('citation_journal_title',a['journal']),('citation_pdf_url',a['pdf'])]:
+    for key,value in [('citation_title',a['title']),('citation_doi',a['doi']),('citation_journal_title',a['journal']),('citation_pdf_url',a['pdf']),('citation_issn',a['issn'])]:
         if (key,value) not in pairs: errors.append(f'{a["id"]}: incorrect {key}')
+    if a['pdf'].startswith('https://ajnm-journal.github.io/articles/'):
+        name=a['doi'].replace('/', '_')+'.pdf'
+        if a['pdf']!='https://ajnm-journal.github.io/articles/'+name or not (OUT/'articles'/name).is_file():
+            errors.append(f'{a["id"]}: missing or mismatched archived PDF')
     for author in a['authors']:
         if ('citation_author',author) not in pairs: errors.append('Missing author')
     source=(ROOT/'sources'/f'article_{a["id"]}.html').read_text(encoding='utf-8')
