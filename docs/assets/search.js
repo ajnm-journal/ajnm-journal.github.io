@@ -1,40 +1,37 @@
-const query = document.querySelector("#q");
-const results = document.querySelector("#results");
-const count = document.querySelector("#count");
-const directory = document.querySelector("#all-directory");
-const year = document.querySelector("#search-year");
-const volume = document.querySelector("#search-volume");
-const clear = document.querySelector("#clear-search");
-const cards = [...(directory || results).querySelectorAll("[data-search]")];
-const entries = cards.map(card => ({
-    card: directory ? card.cloneNode(true) : card,
-    text: card.dataset.search.toLowerCase(),
-    year: card.dataset.year,
-    volume: card.dataset.volume,
-}));
-
-function render() {
-    const terms = query.value.toLowerCase().trim().split(/\s+/);
-    const matches = entries.filter(entry =>
-        terms.every(term => entry.text.includes(term)) &&
-        (!year?.value || year.value === entry.year) &&
-        (!volume?.value || volume.value === entry.volume)
-    );
-    results.replaceChildren(...matches.map(entry => entry.card));
-    count.textContent = matches.length
-        ? `${matches.length} of ${entries.length} articles`
-        : "No matching articles found.";
-}
-
-query.value = new URLSearchParams(location.search).get("q") || "";
-query.addEventListener("input", render);
-year?.addEventListener("change", render);
-volume?.addEventListener("change", render);
-clear?.addEventListener("click", () => {
-    query.value = "";
-    year.value = "";
-    volume.value = "";
-    render();
-    query.focus();
-});
-render();
+'use strict';
+(() => {
+  const form = document.querySelector('#search-form');
+  if (!form) return;
+  const query = document.querySelector('#query');
+  const year = document.querySelector('#year');
+  const volume = document.querySelector('#volume');
+  const records = [...document.querySelectorAll('[data-search]')];
+  const norm = text => text.normalize('NFKD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+  const params = new URLSearchParams(location.search);
+  query.value = params.get('q') || '';
+  year.value = params.get('year') || '';
+  volume.value = params.get('volume') || '';
+  function filter(updateURL = true) {
+    const words = norm(query.value.trim()).split(/\s+/).filter(Boolean);
+    let count = 0;
+    for (const record of records) {
+      const show = words.every(w => norm(record.dataset.search).includes(w)) && (!year.value || record.dataset.year === year.value) && (!volume.value || record.dataset.volume === volume.value);
+      record.hidden = !show;
+      if (show) count++;
+    }
+    document.querySelector('#result-count').textContent = `${count} of ${records.length} articles`;
+    document.querySelector('#empty').hidden = count !== 0;
+    if (updateURL) {
+      const p = new URLSearchParams();
+      if (query.value.trim()) p.set('q', query.value.trim());
+      if (year.value) p.set('year', year.value);
+      if (volume.value) p.set('volume', volume.value);
+      history.replaceState(null, '', location.pathname + (p.size ? '?' + p : ''));
+    }
+  }
+  form.addEventListener('submit', e => { e.preventDefault(); filter(); });
+  form.addEventListener('input', () => filter());
+  form.addEventListener('change', () => filter());
+  form.addEventListener('reset', () => { query.value = ''; year.value = ''; volume.value = ''; filter(); });
+  filter(false);
+})();

@@ -18,9 +18,11 @@ class Page(HTMLParser):
     def __init__(self, path):
         super().__init__()
         self.links = []
+        self.anchors = []
         self.meta = []
         self.ids = set()
         self.canonical = None
+        self.related = {}
         self.h1 = 0
         self.feed(path.read_text(encoding="utf-8"))
 
@@ -32,6 +34,10 @@ class Page(HTMLParser):
             self.meta.append((values.get("name"), values.get("content")))
         if tag == "link" and values.get("rel") == "canonical":
             self.canonical = values["href"]
+        if tag == "link" and values.get("rel") in ("prev", "next"):
+            self.related[values["rel"]] = values["href"]
+        if tag == "a" and "href" in values:
+            self.anchors.append(values["href"])
         if "id" in values:
             self.ids.add(values["id"])
         self.links.extend(values[key] for key in ("href", "src", "action") if key in values)
@@ -70,7 +76,20 @@ for path, page in pages.items():
         if fragment and target in pages:
             require(fragment in pages[target].ids, f"{path}: broken fragment {link}")
 
-homepage = pages["index.html"]
+reachable = set()
+pending = ["index.html"]
+while pending:
+    path = pending.pop()
+    if path in reachable:
+        continue
+    reachable.add(path)
+    for link in pages[path].anchors:
+        resolved = urljoin(base + path, link)
+        if resolved.startswith(base) and site_path(resolved) in pages:
+            pending.append(site_path(resolved))
+require(all(site_path(url) in reachable for url in urls),
+        "Some sitemap pages are unreachable from the homepage")
+
 for record in records:
     aid = record["id"]
     path = f"articles/{aid}.html"
@@ -81,18 +100,19 @@ for record in records:
         "volume": record["volume"], "issue": record["issue"],
         "firstpage": record["firstpage"], "lastpage": record["lastpage"],
         "issn": record["issn"], "abstract": record["abstract"],
+        "language": "en", "keywords": ", ".join(record["keywords"]),
     }
     for field, value in expected_fields.items():
-        require((f"citation_{field}", value) in page.meta, f"{path}: incorrect citation_{field}")
+        values = [content for name, content in page.meta if name == f"citation_{field}"]
+        require(values == ([value] if value else []), f"{path}: incorrect citation_{field}")
     require([value for key, value in page.meta if key == "citation_author"] == record["authors"],
             f"{path}: incorrect authors or order")
     suffix = record["doi"].split("/", 1)[1].lower()
     pdf = f"assets/pdf/{suffix}.pdf"
     legacy = f'articles/{record["doi"].replace("/", "_")}.pdf'
-    require(("citation_pdf_url", base + pdf) in page.meta and "/" + pdf in page.links,
+    require(("citation_pdf_url", base + pdf) in page.meta and base + pdf in page.anchors,
             f"{path}: incorrect citation or visible PDF URL")
     require(cmp(OUT / pdf, OUT / legacy, shallow=False), f"{path}: PDF copy differs from original")
-    require("/" + path in homepage.links, f"{path}: missing direct homepage link")
     source = (ROOT / "sources" / f"article_{aid}.html").read_text(encoding="utf-8")
     require(record["doi"] in source, f"{path}: DOI absent from publisher snapshot")
 
@@ -104,13 +124,23 @@ for issue in issues:
                    key=lambda record: int(record["firstpage"]))
     volume, number = group[0]["volume"], group[0]["issue"]
     path = f"issues/volume-{volume}-issue-{number}.html"
-    article_links = [f'/articles/{record["id"]}.html' for record in group]
-    actual = [link for link in pages[path].links if link.startswith("/articles/") and link.endswith(".html")]
+    article_links = [f'articles/{record["id"]}.html' for record in group]
+    actual = []
+    for href in pages[path].anchors:
+        resolved = urljoin(base + path, href)
+        target = site_path(resolved)
+        if resolved.startswith(base) and target.startswith("articles/") and target.endswith(".html"):
+            actual.append(target)
     require(actual == article_links, f"{path}: article membership or page order differs")
     for i, link in enumerate(article_links):
-        article = pages[link.lstrip("/")]
-        adjacent = article_links[max(0, i - 1):i] + article_links[i + 1:i + 2]
-        require(all(item in article.links for item in ["/" + path, *adjacent]),
-                f"{link}: issue or adjacent article links missing")
+        article = pages[link]
+        require(base + path in [urljoin(base + link, href) for href in article.anchors],
+                f"{link}: issue link missing")
+        related = {}
+        if i:
+            related["prev"] = base + article_links[i - 1]
+        if i + 1 < len(article_links):
+            related["next"] = base + article_links[i + 1]
+        require(article.related == related, f"{link}: incorrect adjacent article links")
 
 print(f"Verified {len(pages)} HTML pages, {len(urls)} sitemap URLs, {len(records)} articles and PDFs, and {len(issues)} issues.")
