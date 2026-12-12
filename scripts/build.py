@@ -1,92 +1,331 @@
-"""Build a portable static archive using only the Python standard library."""
-import json, html, os, re
-from pathlib import Path
+"""Build the AJNM static archive using the EJST archive layout."""
+import json
+import os
+import re
+import shutil
 from collections import defaultdict
-from urllib.parse import urlparse
+from html import escape
+from pathlib import Path
+from urllib.parse import urlsplit
 
-ROOT=Path(__file__).resolve().parents[1]
-OUT=ROOT/'docs'
-OUT.mkdir(exist_ok=True)
-A=json.loads((ROOT/'data/articles.json').read_text(encoding='utf-8'))
-TITLE='Advanced Journal of Nanochemistry and Medicine'
-BASE=os.environ.get('SITE_URL','').rstrip('/')
-if BASE and (urlparse(BASE).scheme!='https' or not urlparse(BASE).netloc):
-    raise ValueError('SITE_URL must be a full HTTPS URL')
-E=lambda v:html.escape(str(v),quote=True)
-groups=defaultdict(list)
-for a in A:
-    for k in ('id','title','authors','journal','volume','issue','doi','pdf','date'):
-        if not a[k]: raise ValueError(f'Missing {k}: {a["id"]}')
-    if not re.fullmatch(r'\d+',a['id']): raise ValueError('Invalid ID')
-    if not re.fullmatch(r'10\.\d{4,9}/\S+',a['doi']): raise ValueError('Invalid DOI')
-    pdf_name=a['doi'].replace('/', '_')+'.pdf'
-    local_pdf=OUT/'articles'/pdf_name
-    if local_pdf.is_file():
-        a.setdefault('publisher_pdf', a['pdf'])
-        a['pdf']='https://ajnm-journal.github.io/articles/'+pdf_name
-    elif a['pdf'].startswith('https://ajnm-journal.github.io/articles/'):
-        raise ValueError('Missing archived PDF: '+pdf_name)
-    elif not a['pdf'].startswith('https://ajnm.samipubco.com/'):
-        raise ValueError('Unexpected PDF host')
-    groups[(a['volume'],a['issue'])].append(a)
-assert len({a['id'] for a in A})==len(A)
-assert len({a['doi'].lower() for a in A})==len(A)
-keys=sorted(groups,key=lambda k:tuple(map(int,k)),reverse=True)
-for g in groups.values(): g.sort(key=lambda a:int(a['firstpage'] or 0))
-latest=keys[0]
-def issuepath(k): return f'issues/volume-{k[0]}-issue-{k[1]}.html'
-def page(path,title,body,meta='',depth=0,active=''):
-    pre='../'*depth
-    nav=''.join(f'<a {"aria-current=\"page\"" if active==label else ""} href="{pre}{link}">{label}</a>' for label,link in [('Home','index.html'),('Latest issue',issuepath(latest)),('Archives','archives.html'),('All articles','articles.html'),('Search','search.html'),('About','about.html')])
-    canonical=f'<link rel="canonical" href="{E(BASE+"/"+path)}">' if BASE else ''
-    output=f'''<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>{E(title)} | AJNM Repository</title><meta name="description" content="{E(title)} — AJNM scholarly article archive, with publisher metadata, DOI and full-text links.">{canonical}{meta}<link rel="stylesheet" href="{pre}assets/style.css"><script defer src="{pre}assets/search.js"></script><link rel="icon" type="image/png" sizes="96x96" href="/favicon.png"></head><body><a class="skip" href="#main">Skip to content</a><header><div class="brand"><a class="monogram" href="{pre}index.html" aria-label="AJNM home">AJNM<span>REPOSITORY</span></a><div><p class="eyebrow">SAMI PUBLISHING COMPANY · SCHOLARLY ARCHIVE</p><p class="brand-name">{TITLE}</p><i>Adv. J. Nanochem. Med.</i></div></div><nav aria-label="Main navigation">{nav}<a href="https://ajnm.samipubco.com/">Publisher website</a></nav></header><main id="main">{body}</main><footer><strong>AJNM · Research, connected.</strong><p>Article records from <a href="https://ajnm.samipubco.com/">the publisher</a>. Snapshot: 22 November 2026. Archived full-text PDFs are provided where available; original publisher records remain linked.</p><p><a href="{pre}about.html">About the archive</a> · <a href="{pre}data/articles.json">Download metadata (JSON)</a></p></footer></body></html>'''
-    p=OUT/path;p.parent.mkdir(parents=True,exist_ok=True);p.write_text(output,encoding='utf-8')
-def card(a,pre=''):
-    hay=' '.join([a['title'],*a['authors'],*a['keywords'],a['doi']])
-    return f'''<article class="record" data-search="{E(hay)}" data-year="{E(a['date'][:4])}" data-volume="{E(a['volume'])}"><div class="record-meta">{E(a['date'][:4])} · Volume {E(a['volume'])} · Issue {E(a['issue'])} · pp. {E(a['firstpage'])}–{E(a['lastpage'])}</div><h2><a href="{pre}articles/{a['id']}.html">{E(a['title'])}</a></h2><p class="authors">{E('; '.join(a['authors']))}</p><div class="record-links"><a href="https://doi.org/{E(a['doi'])}">DOI: {E(a['doi'])}</a><a href="{E(a['pdf'])}">Full-text PDF</a></div></article>'''
-def groupcard(k):
-    aa=groups[k]
-    return f'<a class="issue-card" href="{issuepath(k)}"><span class="eyebrow">{E(aa[0]["date"][:4])} · VOLUME {k[0]}</span><h3>Issue {k[1]}</h3><p>{len(aa)} articles · pp. {aa[0]["firstpage"]}–{aa[-1]["lastpage"]}</p><span class="issue-link">Browse issue</span></a>'
-stats=f'<div class="stats"><div><strong>{len(set(a["volume"] for a in A))}</strong><span>Volumes</span></div><div><strong>{len(groups)}</strong><span>Issues</span></div><div><strong>{len(A)}</strong><span>Article records</span></div><div><strong>2025–2026</strong><span>Publication years</span></div></div>'
-hero=f'''<section class="hero"><div><p class="eyebrow">AJNM / OPEN RESEARCH COLLECTION</p><h1>Explore the journal archive</h1><p class="intro">Browse published research, find an article, and follow its DOI to the original scholarly record.</p><form action="search.html" class="hero-search"><label for="home-query">Search the archive</label><div class="search-row"><input id="home-query" name="q" type="search" placeholder="Title, author, keyword or DOI"><button>Search</button></div></form><div class="quick-links"><a href="#volume-browser">Browse all issues</a><a href="articles.html">All articles</a></div></div><div class="orb" aria-hidden="true"><div class="orbit o1"></div><div class="orbit o2"></div><div class="orbit o3"></div><span class="core">AJNM</span><span class="orb-caption">NANOSCALE SCIENCE<br>CONNECTED KNOWLEDGE</span></div></section>'''
-volume_cards=[]
-for volume in sorted({k[0] for k in keys}, key=int, reverse=True):
-    volume_keys=sorted((k for k in keys if k[0]==volume), key=lambda k:int(k[1]))
-    year=groups[volume_keys[0]][0]['date'][:4]
-    issue_links=''.join(f'<a href="{issuepath(k)}">Issue {k[1]}</a>' for k in volume_keys)
-    article_count=sum(len(groups[k]) for k in volume_keys)
-    volume_cards.append(f'<section class="volume-card"><h3>Volume {volume} · {year}</h3><p>{article_count} articles · {len(volume_keys)} issues</p><div class="issue-links">{issue_links}</div></section>')
-latest_section=f'<section class="home-panel"><p class="eyebrow">LATEST ARCHIVED ISSUE</p><div class="section-title"><h2>Volume {latest[0]} · Issue {latest[1]}</h2><a class="button" href="{issuepath(latest)}">View {len(groups[latest])} articles</a></div></section>'
-archive_section='<section class="home-panel" id="volume-browser"><h2>Browse by volume and issue</h2><div class="issue-grid">'+''.join(volume_cards)+'</div></section>'
-page('index.html',TITLE,hero+stats+latest_section+archive_section,active='Home')
-archive='<p class="eyebrow">BROWSE THE COLLECTION</p><h1>Volumes & issues</h1><p class="intro">Browse the seven published issues captured from the publisher archive.</p>'
-for v in sorted(set(a['volume'] for a in A),key=int,reverse=True):
-    kk=[k for k in keys if k[0]==v]
-    archive+=f'<section class="section"><h2>Volume {v} <span class="muted">/ {groups[kk[0]][0]["date"][:4]}</span></h2><div class="issue-grid">'+''.join(groupcard(k) for k in kk)+'</div></section>'
-page('archives.html','Volumes & issues',archive,active='Archives')
-ordered=[a for k in keys for a in groups[k]]
-page('articles.html','All articles','<p class="eyebrow">THE COMPLETE SNAPSHOT</p><h1>All articles</h1><p class="intro">'+str(len(A))+' publisher records, ordered by volume, issue and page.</p>'+''.join(card(a) for a in ordered),active='All articles')
-controls='''<form id="search-form" class="search-panel" role="search"><label for="query">Title, author, keyword or DOI</label><div class="search-row"><input id="query" name="q" type="search" placeholder="Search all article records"><button type="submit">Search</button></div><div class="filters"><label>Year <select id="year"><option value="">All years</option><option>2026</option><option>2025</option></select></label><label>Volume <select id="volume"><option value="">All volumes</option><option>2</option><option>1</option></select></label><button type="reset" class="secondary">Clear filters</button></div></form><p id="result-count" role="status" aria-live="polite"></p><p id="empty" hidden>No articles match your search. Try fewer words or clear the filters.</p><noscript><p>Interactive search requires JavaScript. All article records are listed below; use your browser’s Find command.</p></noscript>'''
-page('search.html','Search articles','<p class="eyebrow">FIND A PUBLICATION</p><h1>Search the archive</h1>'+controls+'<section id="results" aria-label="Search results">'+''.join(card(a) for a in ordered)+'</section>',active='Search')
-for k in keys:
-    aa=groups[k]
-    page(issuepath(k),f'Volume {k[0]}, Issue {k[1]}',f'<p class="breadcrumb"><a href="../archives.html">Archives</a> / Volume {k[0]}</p><p class="eyebrow">{aa[0]["date"][:4]} · {len(aa)} ARTICLES</p><h1>Volume {k[0]} · Issue {k[1]}</h1><p><a href="{E(aa[0]["source_issue"])}">View publisher issue</a></p>'+''.join(card(a,'../') for a in aa),depth=1)
-for a in A:
-    k=(a['volume'],a['issue'])
-    pairs={'citation_title':a['title'],'citation_journal_title':a['journal'],'citation_publication_date':a['date'],'citation_volume':a['volume'],'citation_issue':a['issue'],'citation_firstpage':a['firstpage'],'citation_lastpage':a['lastpage'],'citation_doi':a['doi'],'citation_pdf_url':a['pdf'],'citation_issn':a['issn'],'citation_publisher':a['publisher']}
-    meta=''.join(f'<meta name="{key}" content="{E(val)}">' for key,val in pairs.items() if val)+''.join(f'<meta name="citation_author" content="{E(author)}">' for author in a['authors'])
-    ld={'@context':'https://schema.org','@type':'ScholarlyArticle','headline':a['title'],'author':[{'@type':'Person','name':x} for x in a['authors']],'datePublished':a['date'].replace('/','-'),'identifier':a['doi'],'sameAs':a['source'],'isPartOf':{'@type':'PublicationIssue','issueNumber':a['issue'],'isPartOf':{'@type':'PublicationVolume','volumeNumber':a['volume'],'isPartOf':{'@type':'Periodical','name':a['journal'],'issn':a['issn']}}},'encoding':{'@type':'MediaObject','contentUrl':a['pdf'],'encodingFormat':'application/pdf'},'keywords':a['keywords']}
-    meta+='<script type="application/ld+json">'+json.dumps(ld,ensure_ascii=False).replace('<','\\u003c')+'</script>'
-    citation=f'{"; ".join(a["authors"])}. {a["title"]}. {a["journal"]}. {a["date"][:4]}; {a["volume"]}({a["issue"]}): {a["firstpage"]}–{a["lastpage"]}. https://doi.org/{a["doi"]}'
-    body=f'''<p class="breadcrumb"><a href="../archives.html">Archives</a> / <a href="../{issuepath(k)}">Volume {k[0]} · Issue {k[1]}</a></p><p class="eyebrow">ARTICLE RECORD · {E(a['date'])} · PP. {E(a['firstpage'])}–{E(a['lastpage'])}</p><h1 class="article-title">{E(a['title'])}</h1><p class="article-authors">{E('; '.join(a['authors']))}</p><div class="actions"><a class="button" href="{E(a['pdf'])}">Read full-text PDF</a><a class="button secondary" href="https://doi.org/{E(a['doi'])}">Resolve DOI</a><a href="{E(a['source'])}">Publisher record</a></div><div class="article-layout"><section><h2>Abstract</h2><p class="abstract">{E(a['abstract']) or 'No abstract supplied by the publisher.'}</p><h2>Keywords</h2><div class="tags">{''.join('<span>'+E(t)+'</span>' for t in a['keywords'])}</div><h2>Cite this article</h2><p class="citation">{E(citation)}</p></section><aside class="details"><h2>Publication details</h2><dl><dt>Journal in source record</dt><dd>{E(a['journal'])}</dd><dt>Publisher</dt><dd>{E(a['publisher'])}</dd><dt>Volume / Issue</dt><dd>{k[0]} / {k[1]}</dd><dt>Publication date</dt><dd>{E(a['date'])}</dd><dt>DOI</dt><dd><a href="https://doi.org/{E(a['doi'])}">{E(a['doi'])}</a></dd><dt>Source checked</dt><dd>22 November 2026</dd></dl><p>Bibliographic values are reproduced from the publisher. Full text is available through the PDF link; the original publisher record remains linked.</p></aside></div>'''
-    page('articles/'+a['id']+'.html',a['title'],body,meta,1)
-page('about.html','About this repository','''<p class="eyebrow">PROVENANCE & SCOPE</p><h1>About the AJNM repository</h1><div class="prose"><h2>A connected scholarly archive</h2><p>This independent repository presents article metadata from <a href="https://ajnm.samipubco.com/">AJNM’s publisher website</a>, with links to the original DOI and full-text PDF. It includes the seven published issues in Volumes 1 and 2, retrieved on 22 November 2026. Articles in press are outside this snapshot.</p><h2>Source and reuse</h2><p>Article titles, authors, abstracts, keywords, dates, pagination and DOI are derived from the publisher’s article pages. PDF links point to archived copies where available. Each record includes its original source URL and retrieval date. The publisher describes published articles as <a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a>; consult each original article for specific credits and third-party material. Text has been converted to plain text for display; scholarly content has not been rewritten.</p><h2>Coverage and preservation</h2><p>Counts on this site are calculated from imported records, rather than copied from changing journal statistics. The repository hosts copies of published PDFs where available. Original publisher records and DOIs remain linked. This archive is not a guaranteed long-term preservation service.</p><h2>Corrections</h2><p>For changes to the scholarly record, use the <a href="https://ajnm.samipubco.com/journal/contact.us">publisher contact page</a>. Update this repository only after checking the source record.</p></div>''',active='About')
-page('404.html','Page not found','<h1>Page not found</h1><p>This record may have moved. Return to the repository home address or use the archive navigation.</p>')
-(OUT/'.nojekyll').touch()
-(OUT/'data').mkdir(exist_ok=True)
-(OUT/'data/articles.json').write_text(json.dumps(A,ensure_ascii=False,indent=2),encoding='utf-8')
-if BASE:
-    urls=[p.relative_to(OUT).as_posix() for p in OUT.rglob('*.html') if p.name!='404.html' and not p.name.startswith('google')]
-    (OUT/'sitemap.xml').write_text('<?xml version="1.0" encoding="UTF-8"?><urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">'+''.join('<url><loc>'+E(BASE+'/'+u)+'</loc></url>' for u in urls)+'</urlset>',encoding='utf-8')
-    (OUT/'robots.txt').write_text('User-agent: *\nAllow: /\nSitemap: '+BASE+'/sitemap.xml\n',encoding='utf-8')
-print(f'Built {len(A)} articles, {len(groups)} issues in {OUT}')
+ROOT = Path(__file__).resolve().parents[1]
+OUT = ROOT / "docs"
+BASE = os.environ.get("SITE_URL", "https://ajnm-journal.github.io").rstrip("/")
+JOURNAL = "Advanced Journal of Nanochemistry and Medicine"
+ISSN = "3115-7785"
+PUBLISHER = "https://ajnm.samipubco.com/"
+
+if urlsplit(BASE).scheme != "https" or not urlsplit(BASE).netloc:
+    raise ValueError("SITE_URL must be a full HTTPS URL")
+
+records = json.loads((ROOT / "data/articles.json").read_text(encoding="utf-8"))
+groups = defaultdict(list)
+pdf_dir = OUT / "assets/pdf"
+pdf_dir.mkdir(parents=True, exist_ok=True)
+seen_ids = set()
+seen_dois = set()
+for record in records:
+    aid = record["id"]
+    doi = record["doi"]
+    if not re.fullmatch(r"[0-9]+", aid) or aid in seen_ids:
+        raise ValueError(f"Invalid or duplicate article ID: {aid}")
+    if not re.fullmatch(r"10\.48309/ajnm\.[0-9.]+", doi, re.I) or doi.lower() in seen_dois:
+        raise ValueError(f"Invalid or duplicate DOI: {doi}")
+    seen_ids.add(aid)
+    seen_dois.add(doi.lower())
+    legacy_pdf = OUT / "articles" / (doi.replace("/", "_") + ".pdf")
+    pdf = pdf_dir / (doi.split("/", 1)[1].lower() + ".pdf")
+    # Keep the existing public PDF URL available to previously published links.
+    with legacy_pdf.open("rb") as source:
+        if source.read(5) != b"%PDF-":
+            raise ValueError(f"Invalid archived PDF: {legacy_pdf}")
+    shutil.copyfile(legacy_pdf, pdf)
+    record["pdf"] = pdf.relative_to(OUT).as_posix()
+    groups[(int(record["volume"]), int(record["issue"]))].append(record)
+
+keys = sorted(groups)
+for group in groups.values():
+    group.sort(key=lambda item: int(item["firstpage"]))
+ordered = [record for key in keys for record in groups[key]]
+years = sorted({record["date"][:4] for record in records})
+year_range = "–".join(dict.fromkeys((years[0], years[-1])))
+volumes = sorted({volume for volume, _ in keys})
+volume_range = "–".join(dict.fromkeys((str(volumes[0]), str(volumes[-1]))))
+
+
+def issue_path(key):
+    return f"issues/volume-{key[0]}-issue-{key[1]}.html"
+
+
+def article_path(record):
+    return f'articles/{record["id"]}.html'
+
+
+def doi_link(record):
+    doi = escape(record["doi"])
+    return f'<a href="https://doi.org/{doi}">{doi}</a>'
+
+
+def text_authors(record):
+    return escape("; ".join(record["authors"]))
+
+
+def pages(record):
+    return escape(f'{record["firstpage"]}–{record["lastpage"]}')
+
+
+def write_page(path, title, description, body, metadata="", script=""):
+    canonical = BASE + "/" + ("" if path == "index.html" else path)
+    canonical_tag = f'  <link rel="canonical" href="{escape(canonical)}">\n' if path != "404.html" else ""
+    target = OUT / path
+    target.parent.mkdir(parents=True, exist_ok=True)
+    target.write_text(f"""<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{escape(title)}</title>
+  <meta name="description" content="{escape(description)}">
+{canonical_tag}  <link rel="stylesheet" href="/assets/style.css">
+  <link rel="icon" type="image/png" sizes="96x96" href="/favicon.png">
+{metadata}{script}</head>
+<body>
+{body}
+</body>
+</html>
+""", encoding="utf-8")
+
+
+def footer():
+    return f"""<footer class="foot">
+  <p>{JOURNAL} · e-ISSN: {ISSN}</p>
+  <p><a href="/about.html">About this archive</a> · <a href="{PUBLISHER}">Publisher website</a></p>
+</footer>"""
+
+
+def section_page(title, content):
+    return f"""<header class="top">
+  <small><a href="/">AJNM Archive</a></small>
+  <h1>{escape(title)}</h1>
+</header>
+<main class="wrap">{content}</main>
+{footer()}"""
+
+
+def card(record, directory=False):
+    scope = f'Volume {record["volume"]} ({record["date"][:4]}) · Issue {record["issue"]} · ' if directory else ""
+    tag = "h3" if directory else "h2"
+    search = " ".join((record["title"], *record["authors"], *record["keywords"], record["doi"], record["abstract"]))
+    search_attr = (
+        f' data-search="{escape(search)}" data-year="{record["date"][:4]}" data-volume="{record["volume"]}"'
+        if directory else ""
+    )
+    return f"""<article class="article"{search_attr}>
+  <div class="meta">{scope}Pages {pages(record)}</div>
+  <{tag}><a href="/{article_path(record)}">{escape(record["title"])}</a></{tag}>
+  <p>{text_authors(record)}</p>
+  <p class="meta">DOI: {doi_link(record)}</p>
+  <a class="btn" href="/{record['pdf']}">Download PDF</a>
+</article>"""
+
+
+volume_cards = []
+for volume in volumes:
+    volume_keys = [key for key in keys if key[0] == volume]
+    year = groups[volume_keys[0]][0]["date"][:4]
+    issue_links = "\n".join(f'<li><a href="/{issue_path(key)}">Issue {key[1]}</a></li>' for key in volume_keys)
+    count = sum(len(groups[key]) for key in volume_keys)
+    volume_cards.append(f"""<div class="issue-card">
+  <h3>Volume {volume} · {year}</h3>
+  <p class="meta">{count} articles · {len(volume_keys)} issues</p>
+  <ul>{issue_links}</ul>
+</div>""")
+
+archive_title = f"Journal archive · {year_range}"
+archive = f"""<section class="panel archive-panel" id="archive" aria-labelledby="archive-title">
+  <div class="section-heading"><h2 id="archive-title">{archive_title}</h2></div>
+  <div class="grid archive-volumes">{''.join(volume_cards)}</div>
+</section>"""
+directory_cards = "\n".join(card(record, directory=True) for record in ordered)
+directory = f"""<section class="panel directory-panel" id="all-articles" aria-labelledby="all-articles-title">
+  <h2 id="all-articles-title">All articles</h2>
+  <div id="all-directory">{directory_cards}</div>
+</section>"""
+search_controls = """<input id="q" class="search" type="search" placeholder="Search title, author, keyword, DOI…" aria-label="Search article title, author, keyword, or DOI">
+  <p class="meta" id="count" aria-live="polite"></p>"""
+search_script = '  <script defer src="/assets/search.js"></script>\n'
+latest = keys[-1]
+latest_year = groups[latest][0]["date"][:4]
+home = f"""<header class="top" id="top">
+  <div class="brand-header">
+    <a class="brand-home" href="/" aria-label="AJNM archive home"><img class="brand-logo" src="/favicon.png" alt="AJNM logo"></a>
+    <div class="brand-copy">
+      <small>Journal archive · Volumes {volume_range} · {year_range}</small>
+      <h1>{JOURNAL}</h1>
+      <p class="journal-issn">e-ISSN: {ISSN}</p>
+    </div>
+  </div>
+  <nav class="main-nav" aria-label="Main navigation">
+    <a href="/">Home</a>
+    <a href="#current-issue">Current issue</a>
+    <a href="#archive">Archives</a>
+    <a href="#all-articles">All articles</a>
+    <a href="#search">Search articles</a>
+  </nav>
+</header>
+<main class="wrap">
+  <section class="welcome" aria-labelledby="welcome-title">
+    <div class="welcome-copy">
+      <h2 id="welcome-title">Explore the journal archive</h2>
+      <p>Browse issues or search for articles by title, author, keyword, or DOI.</p>
+      <div class="welcome-links">
+        <a class="btn" href="#archive">Browse all issues</a>
+        <a class="text-link" href="#search">Search articles</a>
+      </div>
+    </div>
+    <div class="welcome-mark" aria-hidden="true"><span>AJNM</span></div>
+  </section>
+  <section class="stats" aria-label="Archive overview">
+    <div class="stat"><strong>{len(volumes)}</strong><span>Volumes</span></div>
+    <div class="stat"><strong>{len(keys)}</strong><span>Issues</span></div>
+    <div class="stat"><strong>{len(records)}</strong><span>Article records</span></div>
+    <div class="stat"><strong>{year_range}</strong><span>Publication years</span></div>
+  </section>
+  <section class="panel current-panel" id="current-issue" aria-labelledby="current-title">
+    <div class="section-heading">
+      <div><p class="eyebrow">Latest issue in this archive</p><h2 id="current-title">Volume {latest[0]} · Issue {latest[1]}</h2></div>
+      <span class="issue-tag">{latest_year}</span>
+    </div>
+    <div class="current-bottom">
+      <strong>{len(groups[latest])} articles</strong>
+      <a class="btn" href="/{issue_path(latest)}">View Issue {latest[1]}</a>
+    </div>
+  </section>
+  {archive}
+  {directory}
+  <section class="panel search-panel" id="search" aria-labelledby="search-title">
+    <h2 id="search-title">Search the article archive</h2>
+    {search_controls}
+    <div id="results"></div>
+  </section>
+</main>
+{footer()}"""
+write_page("index.html", f"{JOURNAL} | {year_range} Archive",
+           f"Browse the {JOURNAL} archive for {year_range}. Access abstracts, DOI records, and full-text PDFs.",
+           home, script=search_script)
+
+write_page("archives.html", archive_title, "Browse AJNM by volume and issue.", section_page("Volumes and issues", archive))
+write_page("articles.html", "All articles | AJNM Archive", "Browse all AJNM article records.",
+           section_page("All articles", directory.replace('<h2 id="all-articles-title">All articles</h2>',
+                        '<h2 id="all-articles-title">Article directory</h2>')))
+year_options = "".join(f"<option>{year}</option>" for year in years)
+volume_options = "".join(f"<option>{volume}</option>" for volume in volumes)
+filters = f"""<div class="search-filters">
+  <label>Year <select id="search-year"><option value="">All years</option>{year_options}</select></label>
+  <label>Volume <select id="search-volume"><option value="">All volumes</option>{volume_options}</select></label>
+  <button type="button" id="clear-search">Clear filters</button>
+</div>"""
+write_page("search.html", "Search articles | AJNM Archive", "Search AJNM article records.",
+           section_page("Search articles", f'<section class="panel search-panel">{search_controls}'
+                        f'{filters}<div id="results">{directory_cards}</div></section>'), script=search_script)
+
+for key in keys:
+    group = groups[key]
+    volume, issue = key
+    year = group[0]["date"][:4]
+    label = f"Volume {volume} · Issue {issue}"
+    description = f'{year} · Pages {group[0]["firstpage"]}–{group[-1]["lastpage"]} · {len(group)} articles'
+    issue_cards = "\n".join(card(record) for record in group)
+    write_page(issue_path(key), f"AJNM {label} ({year})", f"{JOURNAL}. {label}. {description}.", f"""<header class="top">
+  <small><a href="/">AJNM Archive</a> / Volume {volume}</small>
+  <h1>{label}</h1>
+  <p>{description}</p>
+</header>
+<main class="wrap">
+  <section class="panel" aria-label="Issue contents">
+    <div class="crumb"><a href="/#archive">Archive home</a> / Volume {volume} / Issue {issue}</div>
+    <a href="{escape(group[0]['source_issue'])}">Publisher issue</a>
+    {issue_cards}
+  </section>
+</main>
+{footer()}""")
+    for position, record in enumerate(group):
+        path = article_path(record)
+        pdf_url = BASE + "/" + record["pdf"]
+        keywords = ", ".join(record["keywords"])
+        pairs = [
+            ("title", record["title"]),
+            *(("author", author) for author in record["authors"]),
+            ("publication_date", record["date"].replace("-", "/")),
+            ("journal_title", JOURNAL), ("volume", str(volume)), ("issue", str(issue)),
+            ("firstpage", record["firstpage"]), ("lastpage", record["lastpage"]),
+            ("doi", record["doi"]), ("pdf_url", pdf_url), ("issn", record["issn"]),
+            ("publisher", record["publisher"]), ("language", "en"),
+            ("abstract", record["abstract"]), ("keywords", keywords),
+        ]
+        metadata = "".join(f'  <meta name="citation_{key}" content="{escape(value)}">\n'
+                           for key, value in pairs if value)
+        issue_url = "/" + issue_path(key)
+        adjacent = []
+        if position:
+            adjacent.append(f'<a href="/{article_path(group[position - 1])}" rel="prev">Previous article</a>')
+        if position + 1 < len(group):
+            adjacent.append(f'<a href="/{article_path(group[position + 1])}" rel="next">Next article</a>')
+        keyword_section = ""
+        if keywords:
+            keyword_section = f"""<section class="article-keywords" aria-labelledby="keywords-heading">
+      <h2 id="keywords-heading">Keywords</h2>
+      <p>{escape(keywords)}</p>
+    </section>"""
+        write_page(path, f"{record['title']} | {JOURNAL}", record["abstract"][:200], f"""<header class="article-top">
+  <div class="article-top-inner">
+    <nav class="article-breadcrumb" aria-label="Breadcrumb"><a href="/">AJNM Archive</a> / <a href="{issue_url}">{label}</a></nav>
+    <h1>{escape(record['title'])}</h1>
+    <p class="article-authors">{text_authors(record)}</p>
+  </div>
+</header>
+<main class="article-main">
+  <article class="article-card">
+    <div class="article-metadata">
+      <span><strong>Volume:</strong> {volume} ({year}), Issue {issue}</span>
+      <span><strong>Pages:</strong> {pages(record)}</span>
+      <span><strong>DOI:</strong> {doi_link(record)}</span>
+    </div>
+    <section aria-labelledby="abstract-heading">
+      <h2 class="article-section-heading" id="abstract-heading">Abstract</h2>
+      <p class="article-abstract">{escape(record['abstract'])}</p>
+    </section>
+    {keyword_section}
+    <div class="article-actions">
+      <a class="btn article-download" href="/{record['pdf']}">Download full-text PDF</a>
+      <a class="btn article-return" href="{issue_url}">Back to issue contents</a>
+      <a href="{escape(record['source'])}">Publisher record</a>
+    </div>
+    <nav class="article-bottom-nav" aria-label="Article navigation">
+      <a href="{issue_url}">{label} contents</a>
+      {' '.join(adjacent)}
+    </nav>
+  </article>
+</main>""", metadata=metadata)
+
+write_page("about.html", "About this archive | AJNM", "Scope and sources for the AJNM archive.",
+           section_page("About this archive", f"""<section class="panel">
+  <p>This archive includes {len(records)} articles across {len(keys)} issues published in {year_range} by Sami Publishing Company.</p>
+  <p>Each record includes a link to the publisher, the DOI, and the archived full-text PDF.</p>
+  <p><a href="{PUBLISHER}">Publisher website</a> · <a href="/data/articles.json">Article metadata (JSON)</a></p>
+</section>"""))
+write_page("404.html", "Page not found | AJNM", "AJNM archive page not found.",
+           section_page("Page not found", '<p><a href="/">Browse the AJNM archive</a></p>'))
+
+(OUT / ".nojekyll").touch()
+(OUT / "data").mkdir(exist_ok=True)
+published_records = [dict(record, pdf=f'{BASE}/{record["pdf"]}') for record in ordered]
+(OUT / "data/articles.json").write_text(json.dumps(published_records, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+paths = ["", "archives.html", "articles.html", "about.html", "search.html",
+         *(issue_path(key) for key in keys), *(article_path(record) for record in ordered)]
+entries = "".join(f"  <url><loc>{escape(BASE + '/' + path)}</loc></url>\n" for path in paths)
+(OUT / "sitemap.xml").write_text(
+    '<?xml version="1.0" encoding="UTF-8"?>\n'
+    '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n' + entries + '</urlset>\n', encoding="utf-8")
+(OUT / "robots.txt").write_text(f"User-agent: *\nAllow: /\nSitemap: {BASE}/sitemap.xml\n", encoding="utf-8")
+print(f"Built {len(records)} articles, {len(keys)} issues, {len(paths)} sitemap URLs")
