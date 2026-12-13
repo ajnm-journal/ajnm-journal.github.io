@@ -1,11 +1,15 @@
 """Verify archive links, citation metadata, PDFs, and publisher issue membership."""
 import json
 import re
+from argparse import ArgumentParser
 from collections import Counter
+from concurrent.futures import ThreadPoolExecutor
 from filecmp import cmp
+from hashlib import file_digest
 from html.parser import HTMLParser
 from pathlib import Path
 from urllib.parse import unquote, urljoin, urlsplit
+from urllib.request import Request, urlopen
 from xml.etree import ElementTree
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -23,6 +27,7 @@ class Page(HTMLParser):
         self.ids = set()
         self.canonical = None
         self.related = {}
+        self.related_anchors = {}
         self.h1 = 0
         self.feed(path.read_text(encoding="utf-8"))
 
@@ -38,6 +43,8 @@ class Page(HTMLParser):
             self.related[values["rel"]] = values["href"]
         if tag == "a" and "href" in values:
             self.anchors.append(values["href"])
+            if values.get("rel") in ("prev", "next"):
+                self.related_anchors[values["rel"]] = values["href"]
         if "id" in values:
             self.ids.add(values["id"])
         self.links.extend(values[key] for key in ("href", "src", "action") if key in values)
@@ -142,5 +149,33 @@ for issue in issues:
         if i + 1 < len(article_links):
             related["next"] = base + article_links[i + 1]
         require(article.related == related, f"{link}: incorrect adjacent article links")
+        visible = {relation: urljoin(base + link, href) for relation, href in article.related_anchors.items()}
+        require(visible == related, f"{link}: incorrect visible adjacent article links")
 
 print(f"Verified {len(pages)} HTML pages, {len(urls)} sitemap URLs, {len(records)} articles and PDFs, and {len(issues)} issues.")
+
+
+def verify_live_file(path):
+    request = Request(urljoin(base, path), headers={"User-Agent": "AJNM-Archive-Audit/1.0", "Cache-Control": "no-cache"})
+    with urlopen(request, timeout=30) as response, (OUT / path).open("rb") as local:
+        require(response.status == 200, f"{path}: HTTP {response.status}")
+        if path.endswith(".pdf"):
+            require(response.headers.get_content_type() == "application/pdf", f"{path}: invalid PDF content type")
+        require(file_digest(response, "sha256").digest() == file_digest(local, "sha256").digest(),
+                f"{path}: published file differs from the local build")
+
+
+parser = ArgumentParser(description=__doc__)
+parser.add_argument("--live", action="store_true", help="compare the published archive with the local build")
+args = parser.parse_args()
+if args.live:
+    public_paths = {site_path(url) for url in urls}
+    public_paths.update(("robots.txt", "sitemap.xml", "assets/style.css", "assets/search.js", "data/articles.json"))
+    for record in records:
+        suffix = record["doi"].split("/", 1)[1].lower()
+        public_paths.add(f"assets/pdf/{suffix}.pdf")
+        public_paths.add(f'articles/{record["doi"].replace("/", "_")}.pdf')
+    with ThreadPoolExecutor(max_workers=10) as pool:
+        for _ in pool.map(verify_live_file, sorted(public_paths)):
+            pass
+    print(f"Verified {len(public_paths)} published archive files.")
