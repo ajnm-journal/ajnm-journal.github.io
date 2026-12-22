@@ -494,7 +494,7 @@
     "lastpage": "56",
     "doi": "10.48309/ajnm.2026.570658.1030",
     "pdf": "https://ajnm-journal.github.io/articles/10.48309_ajnm.2026.570658.1030.pdf",
-    "abstract": "A carbon paste electrode (CPE) that was modified with ferrocene dicarboxylic acid (FDC) and Ce-doped SnO2 nanosheets (Ce-doped SnO2 NSs) was created for the purpose of efficient epinine detection. Various analytical methods such as field emission scanning electron microscopy (FESEM) and Fourier transform infrared spectroscopy (FTIR) were applied to determine the chemical composition and surface morphology of the prepared Ce-doped SnO2nanosheets. Furthermore, the modified electrodes (FDC/Ce-doped SnO2 NSs/CPE) were tested in a pH range of 2 to 9 for their respective activities towards epinine detection. The electrochemical technique was applied for the determination of the range and limit of detection. The modified electrode exhibited a linear detection range of 0.1-300.0 µM. Moreover, the LODs for low and high doses were equal to 0.03±0.001 µM, respectively. Among the kinetic properties of epinine in different media, diffusion and transport coefficients were studied. Finally, the modified electrode was tested for its activity on an actual sample.",
+    "abstract": "A carbon paste electrode (CPE) that was modified with ferrocene dicarboxylic acid (FDC) and Ce-doped SnO2 nanosheets (Ce-doped SnO2 NSs) was created for the purpose of efficient epinine detection. Various analytical methods such as field emission scanning electron microscopy (FESEM) and Fourier transform infrared spectroscopy (FTIR) were applied to determine the chemical composition and surface morphology of the prepared Ce-doped SnO2 nanosheets. Furthermore, the modified electrodes (FDC/Ce-doped SnO2 NSs/CPE) were tested in a pH range of 2 to 9 for their respective activities towards epinine detection. The electrochemical technique was applied for the determination of the range and limit of detection. The modified electrode exhibited a linear detection range of 0.1-300.0 µM. Moreover, the LODs for low and high doses were equal to 0.03±0.001 µM, respectively. Among the kinetic properties of epinine in different media, diffusion and transport coefficients were studied. Finally, the modified electrode was tested for its activity on an actual sample.",
     "keywords": [
       "Electrochemical sensor",
       "Ferrocene dicarboxylic acid",
@@ -508,7 +508,24 @@
     "publisher": "Sami Publishing Company",
     "retrieved": "2026-11-22",
     "source_sha256": "e452b6f1b3b9586a48bf4d4d3830fbe7be49ebf9e3f405cd0131c73b586bf2b8",
-    "publisher_pdf": "https://ajnm.samipubco.com/article_241244_89db46848a46f24ad9258a9992b3b64a.pdf"
+    "publisher_pdf": "https://ajnm.samipubco.com/article_241244_89db46848a46f24ad9258a9992b3b64a.pdf",
+    "article_type": "Original Article",
+    "affiliations": [
+      "Department of Chemistry, Payame Noor University, Tehran, Iran",
+      "Department of Philosophy, Humanitarian Institute, North Caucasus Federal University, Russia",
+      "Laboratory complex of clean zones, Physical and Technical Faculty, North Caucasus Federal University, Russia",
+      "Department of functional materials and Engineering construction, institute of Advances Engineering, North Caucasus Federal University, Russia",
+      "Department of Materials Science and Metal Technology, Faculty of Civil Engineering, Don State Technical University, Rostov-on-Don, Russia"
+    ],
+    "submitted": "2026-01-04",
+    "revised": "2026-01-30",
+    "accepted": "2026-02-16",
+    "manuscript_id": "AJNM-2601-1030",
+    "corresponding_author": {
+      "name": "Sarvin Mohammadi-Aghdam",
+      "email": "sarvin.s108@gmail.com"
+    },
+    "podcast": "https://ajnm.samipubco.com/data/advjnm/fulltext/241244_0_52_1771686489.mp3"
   },
   {
     "id": "242010",

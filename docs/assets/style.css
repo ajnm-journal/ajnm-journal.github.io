@@ -14,3 +14,11 @@
 @media(max-width:650px){.home-panel .issue-grid{grid-template-columns:1fr}}
 .article-navigation{margin-top:32px;padding:16px 0 0;border-top:1px solid var(--line);gap:20px}
 .article-navigation a:last-child{margin-left:0}
+
+.article-directory{list-style:none;padding:0;margin:0}
+.article-directory li{padding:14px 0;border-top:1px solid var(--line)}
+.article-directory a{font-weight:650}
+.article-directory p{margin:4px 0 0;color:var(--muted);font-size:14px}
+.affiliations{margin-bottom:20px}
+.affiliations h2{font-size:18px;margin-bottom:6px}
+.affiliations ol{margin-top:0;padding-left:23px}

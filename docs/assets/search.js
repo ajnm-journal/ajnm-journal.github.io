@@ -26,7 +26,7 @@
       if (query.value.trim()) p.set('q', query.value.trim());
       if (year.value) p.set('year', year.value);
       if (volume.value) p.set('volume', volume.value);
-      history.replaceState(null, '', location.pathname + (p.size ? '?' + p : ''));
+      history.replaceState(null, '', location.pathname + (p.size ? '?' + p : '') + location.hash);
     }
   }
   form.addEventListener('submit', e => { e.preventDefault(); filter(); });
