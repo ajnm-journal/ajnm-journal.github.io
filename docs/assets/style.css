@@ -10,7 +10,8 @@
 .home-panel .issue-grid{grid-template-columns:repeat(2,minmax(0,1fr))}
 .volume-card{padding:20px;border:1px solid var(--line);border-radius:8px;background:#fff}
 .volume-card h3{margin-top:0;font-size:24px}
-.issue-links a{padding:7px 12px;background:var(--paper);border:1px solid var(--line);border-radius:5px}
+.issue-links{list-style:none;padding:0;margin:0}
+.issue-links a{display:block;padding:7px 12px;background:var(--paper);border:1px solid var(--line);border-radius:5px}
 @media(max-width:650px){.home-panel .issue-grid{grid-template-columns:1fr}}
 .article-navigation{margin-top:32px;padding:16px 0 0;border-top:1px solid var(--line);gap:20px}
 .article-navigation a:last-child{margin-left:0}

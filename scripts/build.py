@@ -66,9 +66,9 @@ volume_cards=[]
 for volume in volumes:
     volume_keys=sorted((k for k in keys if k[0]==volume), key=lambda k:int(k[1]))
     year=groups[volume_keys[0]][0]['date'][:4]
-    issue_links=''.join(f'<a href="{issuepath(k)}">Issue {k[1]}</a>' for k in volume_keys)
+    issue_links=''.join(f'<li><a href="{issuepath(k)}">Issue {k[1]}</a></li>' for k in volume_keys)
     article_count=sum(len(groups[k]) for k in volume_keys)
-    volume_cards.append(f'<section class="volume-card"><h3>Volume {volume} · {year}</h3><p>{article_count} articles · {len(volume_keys)} issues</p><div class="issue-links">{issue_links}</div></section>')
+    volume_cards.append(f'<section class="volume-card"><h3>Volume {volume} · {year}</h3><p>{article_count} articles · {len(volume_keys)} issues</p><ul class="issue-links">{issue_links}</ul></section>')
 def issuesummary(k):
     aa = groups[k]
     return f'{aa[0]["date"][:4]} · {len(aa)} articles · pp. {aa[0]["firstpage"]}–{aa[-1]["lastpage"]}'
@@ -96,7 +96,8 @@ def directory_entry(a):
 
 directory = ''.join(directory_entry(a) for a in ordered)
 all_section = f'''<section class="home-panel" id="all-articles" aria-labelledby="directory-title"><h2 id="directory-title">All articles</h2>{controls}<ul id="results" class="article-directory">{directory}</ul></section>'''
-page('index.html', TITLE, hero+stats+latest_section+archive_section+all_section, active='Home')
+back_to_top = '<p><a href="#main">Back to top ↑</a></p>'
+page('index.html', TITLE, hero+stats+latest_section+archive_section+all_section+back_to_top, active='Home')
 archive = f'<p class="eyebrow">BROWSE THE COLLECTION</p><h1>Volumes & issues</h1><p class="intro">Browse {len(groups)} published issues in {len(volumes)} volumes.</p>'
 for v in volumes:
     kk = [k for k in keys if k[0] == v]
