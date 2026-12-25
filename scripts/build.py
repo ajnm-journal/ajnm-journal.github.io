@@ -74,7 +74,12 @@ def issuesummary(k):
     return f'{aa[0]["date"][:4]} · {len(aa)} articles · pp. {aa[0]["firstpage"]}–{aa[-1]["lastpage"]}'
 
 
-latest_section = f'''<section class="home-panel" id="current-issue" aria-labelledby="latest-title"><p class="eyebrow">LATEST ARCHIVED ISSUE</p><div class="section-title"><h2 id="latest-title">Volume {latest[0]} · Issue {latest[1]}</h2><a class="button" href="{issuepath(latest)}">View issue</a></div><p>{E(issuesummary(latest))}</p></section>'''
+latest_articles = ''.join(
+    f'<li><a href="articles/{a["id"]}.html">{E(a["title"])}</a>'
+    f'<p>{E("; ".join(a["authors"]))} · pp. {E(a["firstpage"])}–{E(a["lastpage"])}</p></li>'
+    for a in groups[latest]
+)
+latest_section = f'''<section class="home-panel" id="current-issue" aria-labelledby="latest-title"><p class="eyebrow">LATEST ARCHIVED ISSUE</p><div class="section-title"><h2 id="latest-title">Volume {latest[0]} · Issue {latest[1]}</h2><a class="button" href="{issuepath(latest)}">View issue</a></div><p>{E(issuesummary(latest))}</p><ul class="article-directory" aria-label="Articles in the latest issue">{latest_articles}</ul></section>'''
 archive_section = '<section class="home-panel" id="archive" aria-labelledby="volume-browser"><h2 id="volume-browser">Browse by volume and issue</h2><div class="issue-grid">'+''.join(volume_cards)+'</div></section>'
 
 year_options = ''.join(f'<option>{E(year)}</option>' for year in years)
